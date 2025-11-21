@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+{% block content %}
+
+<h2>Soil Moisture Profit & Loss — {{ block_name }}</h2>
+
+<div class="card">
+    <p><strong>Irrigation Status:</strong> {{ meta.status }}</p>
+    <p><strong>Cut / Planting Date:</strong> {{ meta.cut_date }}</p>
+    <p><strong>Kc:</strong> {{ meta.kc }}</p>
+
+    <p style="margin-top:20px;">
+        This page will calculate the <strong>daily soil moisture balance</strong> 
+        (Profit & Loss) based on:
+    </p>
+
+    <ul>
+        <li>Irrigation applied</li>
+        <li>Effective rainfall</li>
+        <li>Crop evapotranspiration (ETc)</li>
+        <li>Soil field capacity (FC)</li>
+        <li>Total available moisture (TAM)</li>
+        <li>Refill point</li>
+    </ul>
+
+    <p>
+        The calculation engine will be added in the next upgrade.  
+        For now, this page is connected and ready.
+    </p>
+</div>
+
+<p>
+    <a href="{{ url_for('block_view', block_id=request.view_args.block_id) }}" 
+       class="btn-secondary">← Back to Block</a>
+</p>
+
+{% endblock %}

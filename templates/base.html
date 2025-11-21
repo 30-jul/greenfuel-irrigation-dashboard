@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>GreenFuel Drip Irrigation Monitoring Dashboard</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='styles.css') }}">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+</head>
+<body>
+<div class="page-wrapper">
+    <header class="header">
+        <div class="header-top">
+            <div>
+                <h1>GreenFuel Drip Irrigation Monitoring Dashboard</h1>
+                <p>Weekly irrigation &amp; weather monitoring</p>
+            </div>
+
+            <nav class="nav-links">
+                <a href="{{ url_for('index') }}">Overview</a>
+                <a href="{{ url_for('weather_page') }}">Weather Data</a>
+            </nav>
+        </div>
+    </header>
+
+    <div class="content">
+        <aside class="sidebar">
+            <h2>Blocks</h2>
+            <div class="block-list">
+                {% for bid in range(1, num_blocks + 1) %}
+                    <a href="{{ url_for('block_view', block_id=bid) }}"
+                       class="block-link {% if bid == block_id %}active{% endif %}">
+                        {{ block_names[bid-1] }}
+                    </a>
+                {% endfor %}
+            </div>
+        </aside>
+
+        <main class="main-content">
+            {% block content %}{% endblock %}
+        </main>
+    </div>
+</div>
+</body>
+</html>
+

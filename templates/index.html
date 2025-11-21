@@ -1,0 +1,197 @@
+{% extends "base.html" %}
+
+{% block content %}
+<h2>Estate Overview</h2>
+<p>Today: <strong>{{ today.strftime("%A, %d %B %Y") }}</strong></p>
+
+<div style="margin-bottom:8px;">
+    <a href="{{ url_for('weather_page') }}" class="btn-secondary">Open Daily Weather Data Screen</a>
+</div>
+
+<div class="cards-grid">
+    <div class="card">
+        <h3>Latest Daily Weather (up to 7 days)</h3>
+        <div class="table-wrapper small">
+            <table>
+                <thead>
+                <tr>
+                    <th>Date</th>
+                    <th>Tmax (°C)</th>
+                    <th>Tmin (°C)</th>
+                    <th>Rain (mm)</th>
+                    <th>ET0 (mm)</th>
+                </tr>
+                </thead>
+                <tbody>
+                {% for r in weather_rows %}
+                    <tr>
+                        <td>{{ r.date_str }}</td>
+                        <td>{{ r.tmax }}</td>
+                        <td>{{ r.tmin }}</td>
+                        <td>{{ r.rain }}</td>
+                        <td>{{ r.et0 }}</td>
+                    </tr>
+                {% endfor %}
+                {% if weather_rows|length == 0 %}
+                    <tr><td colspan="5">No weather data recorded yet.</td></tr>
+                {% endif %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <div class="card">
+        <h3>Current Month Weather Summary</h3>
+        <div class="table-wrapper small">
+            <table>
+                <thead>
+                <tr>
+                    <th>Month</th>
+                    <th>Avg Tmax (°C)</th>
+                    <th>Avg Tmin (°C)</th>
+                    <th>Total Rain (mm)</th>
+                    <th>Avg ET0 (mm)</th>
+                    <th>Cum. ET0 (mm)</th>
+                </tr>
+                </thead>
+                <tbody>
+                {% for m in monthly_stats %}
+                    <tr>
+                        <td>{{ m.label }}</td>
+                        <td>{{ m.avg_tmax if m.avg_tmax is not none else "-" }}</td>
+                        <td>{{ m.avg_tmin if m.avg_tmin is not none else "-" }}</td>
+                        <td>{{ m.sum_rain if m.sum_rain is not none else "-" }}</td>
+                        <td>{{ m.avg_et0 if m.avg_et0 is not none else "-" }}</td>
+                        <td>{{ m.cum_et0 if m.cum_et0 is not none else "-" }}</td>
+                    </tr>
+                {% endfor %}
+                {% if monthly_stats|length == 0 %}
+                    <tr><td colspan="6">No data yet for this month.</td></tr>
+                {% endif %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+<!-- Forecast icons only -->
+<div class="card">
+    <h3>7-day Weather Forecast (yr.no – Chisumbanje Business Centre)</h3>
+
+    {% if forecast_days|length == 0 %}
+        <p class="note">Forecast not available (check internet connection or yr.no).</p>
+    {% else %}
+        <div class="forecast-cards">
+            {% for d in forecast_days %}
+                <div class="forecast-card">
+                    <div class="fc-top">
+                        <span class="fc-weekday">{{ d.weekday }}</span>
+                        <span class="fc-date">{{ d.date_short }}</span>
+                    </div>
+                    <div class="fc-icon">{{ d.emoji }}</div>
+                    <div class="fc-symbol">{{ d.symbol_text }}</div>
+                    <div class="fc-temp">{{ d.temp_str }}</div>
+                    <div class="fc-rain">{{ d.rain_str }}</div>
+                </div>
+            {% endfor %}
+        </div>
+    {% endif %}
+</div>
+
+<div class="card">
+    <h3>{{ comparison_title }}</h3>
+    <div class="toggle-row">
+        <span>View:</span>
+        <a href="{{ url_for('index', view='week') }}"
+           class="btn-secondary {% if view_mode == 'week' %}active-toggle{% endif %}">
+            Current Week
+        </a>
+        <a href="{{ url_for('index', view='season') }}"
+           class="btn-secondary {% if view_mode == 'season' %}active-toggle{% endif %}">
+            Season Total
+        </a>
+    </div>
+    <div class="chart-container">
+        <canvas id="comparisonChart"></canvas>
+    </div>
+</div>
+
+<div class="card">
+    <h3>Filtered Blocks (up to 6)</h3>
+    <form method="get" class="filter-form">
+        <input type="hidden" name="view" value="{{ view_mode }}">
+        <label>Select up to 6 blocks:
+            <select name="filter_block" multiple size="6">
+                {% for bid in range(1, num_blocks + 1) %}
+                    <option value="{{ bid }}"
+                        {% if bid in filter_selected_ids %}selected{% endif %}>
+                        {{ block_names[bid-1] }}
+                    </option>
+                {% endfor %}
+            </select>
+        </label>
+        <button type="submit">Apply Filter</button>
+    </form>
+    <div class="chart-container">
+        <canvas id="filteredChart"></canvas>
+    </div>
+</div>
+
+<script>
+    // Main comparison chart
+    const compLabels = {{ comparison_labels|tojson }};
+    const compValues = {{ comparison_values|tojson }};
+    const compColors = {{ comparison_colors|tojson }};
+    const compYLabel = {{ comparison_y_label|tojson }};
+
+    const compCtx = document.getElementById('comparisonChart').getContext('2d');
+    new Chart(compCtx, {
+        type: 'bar',
+        data: {
+            labels: compLabels,
+            datasets: [{
+                label: compYLabel,
+                data: compValues,
+                borderWidth: 1,
+                backgroundColor: compColors && compColors.length ? compColors : undefined
+            }]
+        },
+        options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            scales: {
+                x: { title: { display: true, text: 'Block' } },
+                y: { title: { display: true, text: compYLabel }, beginAtZero: true }
+            }
+        }
+    });
+
+    // Filtered blocks chart
+    const filterLabels = {{ filter_labels|tojson }};
+    const filterValues = {{ filter_values|tojson }};
+    const filterColors = {{ filter_colors|tojson }};
+
+    const filtCtx = document.getElementById('filteredChart').getContext('2d');
+    new Chart(filtCtx, {
+        type: 'bar',
+        data: {
+            labels: filterLabels,
+            datasets: [{
+                label: compYLabel,
+                data: filterValues,
+                borderWidth: 1,
+                backgroundColor: filterColors && filterColors.length ? filterColors : undefined
+            }]
+        },
+        options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            scales: {
+                x: { title: { display: true, text: 'Block' } },
+                y: { title: { display: true, text: compYLabel }, beginAtZero: true }
+            }
+        }
+    });
+</script>
+{% endblock %}
+

@@ -1,0 +1,205 @@
+{% extends "base.html" %}
+
+{% block content %}
+<h2>{{ block_name }}</h2>
+
+<form method="post" class="block-form">
+    <div class="block-meta">
+        <label>Date of cut / plant:
+            <input type="date" name="cut_date" value="{{ cut_date }}">
+        </label>
+
+        <div class="meta-display">
+            <span>Age:
+                {% if age_days is not none %}
+                    {{ age_days }} days (~{{ age_months }} months)
+                {% else %}
+                    –
+                {% endif %}
+            </span>
+        </div>
+
+        <label>Kc:
+            <input type="number" name="kc" step="0.01" value="{{ kc }}">
+        </label>
+    </div>
+
+    <!-- Weekly irrigation table -->
+    <div class="table-wrapper weeks-wrapper ">
+        <table>
+            <thead>
+            <tr>
+                <th>Week</th>
+                <th>Scheduled (mm)</th>
+                <th>Actual (mm)</th>
+                <th>Eff. Rain (mm)</th>
+                <th>Applied vs Scheduled (%)</th>
+                <th>Comment</th>
+            </tr>
+            </thead>
+            <tbody>
+            {% for row in rows %}
+                <tr>
+                    <td>
+                        <input type="text" name="week_{{ loop.index0 }}" value="{{ row.week }}">
+                    </td>
+                    <td>
+                        <input type="text" name="scheduled_{{ loop.index0 }}" value="{{ row.scheduled }}">
+                    </td>
+                    <td>
+                        <input type="text" name="actual_{{ loop.index0 }}" value="{{ row.actual }}">
+                    </td>
+                    <td>
+                        <input type="text" name="effrain_{{ loop.index0 }}" value="{{ row.eff_rain }}">
+                    </td>
+                    <td class="percent-cell">
+                        {% if row.percent != "" %}
+                            {% set p = row.percent|float %}
+                            {% if 90 <= p <= 110 %}
+                                <span class="pct-blue">{{ p }} %</span>
+                            {% elif (70 <= p < 90) or (110 < p <= 130) %}
+                                <span class="pct-green">{{ p }} %</span>
+                            {% elif p < 50 or p > 150 %}
+                                <span class="pct-red">{{ p }} %</span>
+                            {% else %}
+                                {{ p }} %
+                            {% endif %}
+                        {% endif %}
+                    </td>
+                    <td>
+                        <input type="text" name="comment_{{ loop.index0 }}" value="{{ row.comment }}">
+                    </td>
+                </tr>
+            {% endfor %}
+            </tbody>
+        </table>
+    </div>
+
+    <div class="buttons">
+        <button type="submit">Save &amp; Recalculate</button>
+        <a href="{{ url_for('index') }}" class="btn-secondary">Back to overview</a>
+    </div>
+
+    <div class="chart-card">
+        <h3>Weekly Irrigation – Scheduled vs Actual + Eff. Rain</h3>
+        <div class="chart-container">
+            <canvas id="irrigationChart"></canvas>
+        </div>
+    </div>
+
+    <div class="summary">
+        <h3>Summary for {{ block_name }}</h3>
+        <ul>
+            <li>Average %: {{ avg_pct if avg_pct is not none else "-" }}</li>
+            <li>Minimum %: {{ min_pct if min_pct is not none else "-" }}</li>
+            <li>Maximum %: {{ max_pct if max_pct is not none else "-" }}</li>
+        </ul>
+        <p class="note">
+            Colour coding: <span class="pct-blue">Blue 90–110%</span>,
+            <span class="pct-green">Green 70–90% &amp; 110–130%</span>,
+            <span class="pct-red">Red &lt;50% or &gt;150%</span>.
+        </p>
+    </div>
+
+    <!-- Soil moisture profit & loss (last 7 days, editable) -->
+    <div class="card">
+        <h3>Soil Moisture Profit &amp; Loss (Last 7 Days)</h3>
+        <p class="note">
+            ET₀ from weather, ETc = ET₀ × Kc (current block Kc).<br>
+            Deficit Balance is updated as: previous balance − ETc + Effective Rainfall + Irrigation,
+            capped at 120&nbsp;mm.
+        </p>
+
+        <div style="margin-bottom:6px;">
+            <label>Starting balance (mm TAM / soil water):
+                <input type="number" step="0.1" name="sm_start_balance" value="{{ sm_start_balance }}">
+            </label>
+        </div>
+
+        <input type="hidden" name="sm_row_count" value="{{ sm_row_count }}">
+
+        <div class="table-wrapper small">
+            <table>
+                <thead>
+                <tr>
+                    <th>Date</th>
+                    <th>ET0 (mm)</th>
+                    <th>Kc</th>
+                    <th>ETc (mm)</th>
+                    <th>Rain (mm)</th>
+                    <th>Effective Rainfall (mm)</th>
+                    <th>Deficit Balance (mm)</th>
+                    <th>Irrigation (mm)</th>
+                </tr>
+                </thead>
+                <tbody>
+                {% for r in sm_rows %}
+                    <tr>
+                        <td>
+                            {{ r.date_str }}
+                            <input type="hidden" name="sm_date_{{ loop.index0 }}" value="{{ r.date_str }}">
+                        </td>
+                        <td>{{ "%.1f"|format(r.et0) }}</td>
+                        <td>{{ "%.2f"|format(r.kc) }}</td>
+                        <td>{{ "%.2f"|format(r.etc) }}</td>
+                        <td>{{ "%.1f"|format(r.rain) }}</td>
+                        <td>
+                            <input type="text" name="sm_eff_{{ loop.index0 }}" value="{{ r.eff_rain_str }}">
+                        </td>
+                        <td>{{ "%.1f"|format(r.balance) }}</td>
+                        <td>
+                            <input type="text" name="sm_irr_{{ loop.index0 }}" value="{{ r.irr_str }}">
+                        </td>
+                    </tr>
+                {% endfor %}
+                {% if sm_rows|length == 0 %}
+                    <tr><td colspan="8">No weather data in the last 7 days for this block.</td></tr>
+                {% endif %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</form>
+
+<script>
+    const labels = {{ chart_labels|tojson }};
+    const scheduledData = {{ chart_scheduled|tojson }};
+    const actualData = {{ chart_actual|tojson }};
+
+    const ctx = document.getElementById('irrigationChart').getContext('2d');
+
+    new Chart(ctx, {
+        type: 'line',
+        data: {
+            labels: labels,
+            datasets: [
+                {
+                    label: 'Scheduled (mm)',
+                    data: scheduledData,
+                    borderWidth: 2,
+                    tension: 0.25,
+                    spanGaps: true
+                },
+                {
+                    label: 'Actual + Eff. Rain (mm)',
+                    data: actualData,
+                    borderWidth: 2,
+                    borderDash: [4, 2],
+                    tension: 0.25,
+                    spanGaps: true
+                }
+            ]
+        },
+        options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            interaction: { mode: 'index', intersect: false },
+            scales: {
+                x: { title: { display: true, text: 'Week' } },
+                y: { title: { display: true, text: 'mm' }, beginAtZero: true }
+            }
+        }
+    });
+</script>
+{% endblock %}
+
